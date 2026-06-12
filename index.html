@@ -3,82 +3,630 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>手势控制粒子效果 Demo</title>
+
+  <title>双手手势粒子交互 Demo</title>
 
   <style>
+    :root {
+      --bg: #020617;
+      --panel: rgba(15, 23, 42, 0.62);
+      --panel-border: rgba(125, 211, 252, 0.28);
+      --cyan: #22d3ee;
+      --blue: #38bdf8;
+      --purple: #a855f7;
+      --pink: #ec4899;
+      --green: #22c55e;
+      --red: #fb7185;
+      --text: #e5f3ff;
+      --muted: #94a3b8;
+    }
+
     * {
       margin: 0;
       padding: 0;
       box-sizing: border-box;
+      user-select: none;
     }
 
+    html,
     body {
+      width: 100%;
+      height: 100%;
       overflow: hidden;
-      background: radial-gradient(circle at center, #111827 0%, #020617 70%);
-      font-family: Arial, sans-serif;
-      color: white;
+      background: var(--bg);
+      font-family:
+        Inter,
+        ui-sans-serif,
+        system-ui,
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+      color: var(--text);
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(34, 211, 238, 0.15), transparent 28%),
+        radial-gradient(circle at 82% 28%, rgba(168, 85, 247, 0.14), transparent 30%),
+        radial-gradient(circle at 50% 90%, rgba(59, 130, 246, 0.16), transparent 38%),
+        linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+      background-size:
+        auto,
+        auto,
+        auto,
+        48px 48px,
+        48px 48px;
+      mix-blend-mode: screen;
+    }
+
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      background:
+        linear-gradient(
+          to bottom,
+          rgba(255,255,255,0.045),
+          transparent 8%,
+          transparent 92%,
+          rgba(255,255,255,0.04)
+        );
+      box-shadow: inset 0 0 120px rgba(0, 0, 0, 0.7);
     }
 
     #canvas {
       position: fixed;
       inset: 0;
+      z-index: 0;
       width: 100vw;
       height: 100vh;
       display: block;
     }
 
-    #video {
+    .hud {
       position: fixed;
-      right: 20px;
-      bottom: 20px;
-      width: 220px;
-      height: 160px;
-      object-fit: cover;
-      transform: scaleX(-1);
-      border-radius: 16px;
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      opacity: 0.75;
-      z-index: 10;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
     }
 
-    .info {
-      position: fixed;
-      left: 24px;
-      top: 24px;
-      z-index: 20;
-      padding: 16px 20px;
-      border-radius: 16px;
-      background: rgba(15, 23, 42, 0.65);
-      backdrop-filter: blur(12px);
+    .top-bar {
+      position: absolute;
+      top: 22px;
+      left: 26px;
+      right: 26px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .brand {
+      min-width: 330px;
+      padding: 18px 22px;
+      border-radius: 22px;
+      background: linear-gradient(
+        135deg,
+        rgba(15, 23, 42, 0.72),
+        rgba(8, 47, 73, 0.42)
+      );
+      border: 1px solid var(--panel-border);
+      box-shadow:
+        0 0 32px rgba(34, 211, 238, 0.16),
+        inset 0 0 24px rgba(34, 211, 238, 0.04);
+      backdrop-filter: blur(18px);
+    }
+
+    .brand .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--cyan);
+      font-size: 12px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 18px var(--green);
+      animation: pulse 1.4s infinite ease-in-out;
+    }
+
+    @keyframes pulse {
+      0%, 100% {
+        transform: scale(1);
+        opacity: 0.65;
+      }
+      50% {
+        transform: scale(1.7);
+        opacity: 1;
+      }
+    }
+
+    .brand h1 {
+      margin-top: 10px;
+      font-size: 25px;
+      letter-spacing: 0.02em;
+      line-height: 1.1;
+    }
+
+    .brand p {
+      margin-top: 9px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .metrics {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .metric-card {
+      width: 132px;
+      padding: 15px 16px;
+      border-radius: 20px;
+      background: rgba(15, 23, 42, 0.58);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      backdrop-filter: blur(16px);
+      box-shadow: 0 0 28px rgba(15, 23, 42, 0.22);
+    }
+
+    .metric-label {
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+    }
+
+    .metric-value {
+      margin-top: 8px;
+      font-size: 22px;
+      color: #fff;
+      font-weight: 700;
+    }
+
+    .metric-value.cyan {
+      color: var(--cyan);
+    }
+
+    .metric-value.purple {
+      color: #c084fc;
+    }
+
+    .metric-value.green {
+      color: #4ade80;
+    }
+
+    .controls {
+      position: absolute;
+      left: 26px;
+      bottom: 28px;
+      width: 360px;
+      padding: 18px;
+      border-radius: 24px;
+      background:
+        linear-gradient(135deg, rgba(15, 23, 42, 0.72), rgba(12, 74, 110, 0.36));
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(20px);
+      box-shadow:
+        0 0 40px rgba(34, 211, 238, 0.14),
+        inset 0 0 28px rgba(255,255,255,0.025);
+      pointer-events: auto;
+    }
+
+    .controls-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .controls-title h2 {
+      font-size: 15px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #e0f2fe;
+    }
+
+    .kbd {
+      font-size: 11px;
+      color: var(--muted);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
+      padding: 4px 8px;
+    }
+
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px 0;
+      border-top: 1px solid rgba(148, 163, 184, 0.13);
+    }
+
+    .switch-row:first-of-type {
+      border-top: 0;
+    }
+
+    .switch-copy {
+      flex: 1;
+    }
+
+    .switch-copy strong {
+      display: block;
+      font-size: 14px;
+      font-weight: 650;
+    }
+
+    .switch-copy span {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    .switch {
+      position: relative;
+      width: 52px;
+      height: 29px;
+      flex: 0 0 auto;
+    }
+
+    .switch input {
+      display: none;
+    }
+
+    .slider {
+      position: absolute;
+      inset: 0;
+      cursor: pointer;
+      background: rgba(51, 65, 85, 0.9);
+      border-radius: 999px;
+      transition: 0.25s;
       border: 1px solid rgba(148, 163, 184, 0.25);
     }
 
-    .info h1 {
-      font-size: 20px;
-      margin-bottom: 8px;
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 23px;
+      height: 23px;
+      left: 3px;
+      top: 2px;
+      border-radius: 50%;
+      background: #cbd5e1;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+      transition: 0.25s;
     }
 
-    .info p {
+    .switch input:checked + .slider {
+      background: linear-gradient(135deg, var(--cyan), var(--purple));
+      box-shadow: 0 0 20px rgba(34, 211, 238, 0.36);
+    }
+
+    .switch input:checked + .slider::before {
+      transform: translateX(23px);
+      background: #fff;
+    }
+
+    .video-panel {
+      position: absolute;
+      right: 26px;
+      bottom: 28px;
+      width: 300px;
+      border-radius: 26px;
+      overflow: hidden;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(125, 211, 252, 0.32);
+      box-shadow:
+        0 0 38px rgba(34, 211, 238, 0.18),
+        inset 0 0 24px rgba(255,255,255,0.035);
+      backdrop-filter: blur(18px);
+      pointer-events: auto;
+    }
+
+    .video-header {
+      height: 42px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(8, 47, 73, 0.48);
+      border-bottom: 1px solid rgba(125, 211, 252, 0.2);
+    }
+
+    .video-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #bae6fd;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .video-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(15, 23, 42, 0.6);
+      color: #e0f2fe;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    #video {
+      width: 100%;
+      height: 205px;
+      object-fit: cover;
+      display: block;
+      transform: scaleX(-1);
+      opacity: 0.86;
+      filter: contrast(1.06) saturate(1.12);
+    }
+
+    .video-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px 12px;
+      border-top: 1px solid rgba(125, 211, 252, 0.15);
+    }
+
+    .status-line {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    .status-line strong {
+      color: var(--cyan);
+      font-weight: 650;
+    }
+
+    .gesture-stack {
+      position: absolute;
+      right: 26px;
+      top: 166px;
+      width: 300px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .gesture-card {
+      padding: 13px 15px;
+      border-radius: 18px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      backdrop-filter: blur(16px);
+      box-shadow: 0 0 24px rgba(0,0,0,0.16);
+    }
+
+    .gesture-card .label {
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+    }
+
+    .gesture-card .value {
+      margin-top: 6px;
       font-size: 14px;
-      color: #cbd5e1;
+      color: #e0f2fe;
     }
 
-    .status {
-      margin-top: 10px;
-      font-size: 13px;
-      color: #38bdf8;
+    .corner {
+      position: absolute;
+      width: 88px;
+      height: 88px;
+      border-color: rgba(34, 211, 238, 0.5);
+      opacity: 0.78;
+    }
+
+    .corner.tl {
+      left: 22px;
+      top: 22px;
+      border-left: 1px solid;
+      border-top: 1px solid;
+    }
+
+    .corner.tr {
+      right: 22px;
+      top: 22px;
+      border-right: 1px solid;
+      border-top: 1px solid;
+    }
+
+    .corner.bl {
+      left: 22px;
+      bottom: 22px;
+      border-left: 1px solid;
+      border-bottom: 1px solid;
+    }
+
+    .corner.br {
+      right: 22px;
+      bottom: 22px;
+      border-right: 1px solid;
+      border-bottom: 1px solid;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    @media (max-width: 900px) {
+      .brand {
+        min-width: auto;
+        width: 300px;
+      }
+
+      .metrics {
+        display: none;
+      }
+
+      .controls {
+        width: calc(100vw - 52px);
+      }
+
+      .video-panel,
+      .gesture-stack {
+        display: none;
+      }
     }
   </style>
 </head>
 
 <body>
   <canvas id="canvas"></canvas>
-  <video id="video" autoplay playsinline muted></video>
 
-  <div class="info">
-    <h1>手势控制粒子 Demo</h1>
-    <p>挥动你的手，粒子会跟随手势流动。</p>
-    <div class="status" id="status">正在初始化摄像头...</div>
+  <div class="hud">
+    <div class="corner tl"></div>
+    <div class="corner tr"></div>
+    <div class="corner bl"></div>
+    <div class="corner br"></div>
+
+    <div class="top-bar">
+      <section class="brand">
+        <div class="eyebrow">
+          <span class="pulse-dot"></span>
+          Gesture Particle Interface
+        </div>
+        <h1>双手手势粒子交互系统</h1>
+        <p>
+          挥动手掌控制粒子流向；捏合手势聚合粒子；张开手掌触发能量爆炸。
+        </p>
+      </section>
+
+      <section class="metrics">
+        <div class="metric-card">
+          <div class="metric-label">Hands</div>
+          <div class="metric-value cyan" id="handsMetric">0</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Particles</div>
+          <div class="metric-value purple" id="particleMetric">2400</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Mode</div>
+          <div class="metric-value green" id="modeMetric">Idle</div>
+        </div>
+      </section>
+    </div>
+
+    <section class="gesture-stack">
+      <div class="gesture-card">
+        <div class="label">Left Hand</div>
+        <div class="value" id="leftGesture">未识别</div>
+      </div>
+      <div class="gesture-card">
+        <div class="label">Right Hand</div>
+        <div class="value" id="rightGesture">未识别</div>
+      </div>
+      <div class="gesture-card">
+        <div class="label">System Status</div>
+        <div class="value" id="systemStatus">正在初始化摄像头...</div>
+      </div>
+    </section>
+
+    <section class="controls">
+      <div class="controls-title">
+        <h2>Interaction Modules</h2>
+        <span class="kbd">1 / 2 / 3 / V</span>
+      </div>
+
+      <div class="switch-row">
+        <div class="switch-copy">
+          <strong>双手控制粒子</strong>
+          <span>开启后左右手都能影响粒子；关闭后只使用第一只识别到的手。</span>
+        </div>
+        <label class="switch">
+          <input id="dualHandToggle" type="checkbox" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="switch-row">
+        <div class="switch-copy">
+          <strong>捏合手势聚合粒子</strong>
+          <span>拇指和食指靠近时，附近粒子会被吸入手心形成能量团。</span>
+        </div>
+        <label class="switch">
+          <input id="pinchToggle" type="checkbox" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="switch-row">
+        <div class="switch-copy">
+          <strong>张开手掌粒子爆炸</strong>
+          <span>手掌从捏合/半合状态快速张开时，触发冲击波式粒子爆炸。</span>
+        </div>
+        <label class="switch">
+          <input id="explodeToggle" type="checkbox" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="switch-row">
+        <div class="switch-copy">
+          <strong>显示摄像头小窗</strong>
+          <span>录制最终效果时可以关闭，只保留全屏粒子和 UI。</span>
+        </div>
+        <label class="switch">
+          <input id="videoToggle" type="checkbox" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+    </section>
+
+    <section class="video-panel" id="videoPanel">
+      <div class="video-header">
+        <div class="video-title">
+          <span class="pulse-dot"></span>
+          Camera Feed
+        </div>
+        <div class="video-actions">
+          <button class="icon-btn" id="hideVideoBtn" title="隐藏摄像头">×</button>
+        </div>
+      </div>
+
+      <video id="video" autoplay playsinline muted></video>
+
+      <div class="video-footer">
+        <div class="status-line">
+          <strong>LIVE</strong> 手势识别中
+        </div>
+        <div class="status-line" id="fpsText">-- FPS</div>
+      </div>
+    </section>
   </div>
 
   <!-- MediaPipe Hands -->
@@ -88,263 +636,24 @@
   <script>
     const canvas = document.getElementById("canvas");
     const ctx = canvas.getContext("2d");
+
     const video = document.getElementById("video");
-    const statusEl = document.getElementById("status");
+    const videoPanel = document.getElementById("videoPanel");
+
+    const dualHandToggle = document.getElementById("dualHandToggle");
+    const pinchToggle = document.getElementById("pinchToggle");
+    const explodeToggle = document.getElementById("explodeToggle");
+    const videoToggle = document.getElementById("videoToggle");
+    const hideVideoBtn = document.getElementById("hideVideoBtn");
+
+    const handsMetric = document.getElementById("handsMetric");
+    const particleMetric = document.getElementById("particleMetric");
+    const modeMetric = document.getElementById("modeMetric");
+    const leftGesture = document.getElementById("leftGesture");
+    const rightGesture = document.getElementById("rightGesture");
+    const systemStatus = document.getElementById("systemStatus");
+    const fpsText = document.getElementById("fpsText");
 
     let width = window.innerWidth;
     let height = window.innerHeight;
-
-    canvas.width = width;
-    canvas.height = height;
-
-    window.addEventListener("resize", () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      canvas.width = width;
-      canvas.height = height;
-      initParticles();
-    });
-
-    // 手的位置
-    const hand = {
-      x: width / 2,
-      y: height / 2,
-      prevX: width / 2,
-      prevY: height / 2,
-      vx: 0,
-      vy: 0,
-      active: false
-    };
-
-    // 粒子配置
-    const PARTICLE_COUNT = 1600;
-    const particles = [];
-
-    class Particle {
-      constructor() {
-        this.reset(true);
-      }
-
-      reset(randomPosition = false) {
-        if (randomPosition) {
-          this.x = Math.random() * width;
-          this.y = Math.random() * height;
-        } else {
-          this.x = width / 2;
-          this.y = height / 2;
-        }
-
-        this.baseX = this.x;
-        this.baseY = this.y;
-
-        this.vx = (Math.random() - 0.5) * 0.6;
-        this.vy = (Math.random() - 0.5) * 0.6;
-
-        this.size = Math.random() * 2 + 0.6;
-        this.colorHue = 190 + Math.random() * 80;
-        this.alpha = Math.random() * 0.7 + 0.3;
-      }
-
-      update() {
-        if (hand.active) {
-          const dx = hand.x - this.x;
-          const dy = hand.y - this.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-
-          const influenceRadius = 280;
-
-          if (dist < influenceRadius) {
-            const force = (1 - dist / influenceRadius);
-
-            // 被手掌吸引
-            this.vx += dx * 0.0009 * force;
-            this.vy += dy * 0.0009 * force;
-
-            // 手挥动时，给粒子额外方向速度
-            this.vx += hand.vx * 0.018 * force;
-            this.vy += hand.vy * 0.018 * force;
-          }
-        }
-
-        // 微弱回归到原位置，保持整体形态
-        const backX = this.baseX - this.x;
-        const backY = this.baseY - this.y;
-
-        this.vx += backX * 0.00008;
-        this.vy += backY * 0.00008;
-
-        // 阻尼
-        this.vx *= 0.965;
-        this.vy *= 0.965;
-
-        this.x += this.vx;
-        this.y += this.vy;
-
-        // 边界处理
-        if (this.x < 0 || this.x > width) this.vx *= -0.8;
-        if (this.y < 0 || this.y > height) this.vy *= -0.8;
-      }
-
-      draw() {
-        ctx.beginPath();
-
-        const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
-        const glow = Math.min(speed * 8, 1);
-
-        ctx.fillStyle = `hsla(${this.colorHue}, 100%, ${60 + glow * 20}%, ${this.alpha})`;
-        ctx.arc(this.x, this.y, this.size + glow * 1.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    function initParticles() {
-      particles.length = 0;
-
-      for (let i = 0; i < PARTICLE_COUNT; i++) {
-        particles.push(new Particle());
-      }
-    }
-
-    initParticles();
-
-    function drawConnections() {
-      const maxDistance = 70;
-
-      for (let i = 0; i < particles.length; i += 4) {
-        for (let j = i + 1; j < particles.length; j += 20) {
-          const p1 = particles[i];
-          const p2 = particles[j];
-
-          const dx = p1.x - p2.x;
-          const dy = p1.y - p2.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-
-          if (dist < maxDistance) {
-            const alpha = 1 - dist / maxDistance;
-
-            ctx.strokeStyle = `rgba(56, 189, 248, ${alpha * 0.12})`;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(p1.x, p1.y);
-            ctx.lineTo(p2.x, p2.y);
-            ctx.stroke();
-          }
-        }
-      }
-    }
-
-    function drawHandPoint() {
-      if (!hand.active) return;
-
-      const gradient = ctx.createRadialGradient(
-        hand.x,
-        hand.y,
-        0,
-        hand.x,
-        hand.y,
-        120
-      );
-
-      gradient.addColorStop(0, "rgba(56, 189, 248, 0.45)");
-      gradient.addColorStop(0.4, "rgba(168, 85, 247, 0.2)");
-      gradient.addColorStop(1, "rgba(56, 189, 248, 0)");
-
-      ctx.fillStyle = gradient;
-      ctx.beginPath();
-      ctx.arc(hand.x, hand.y, 120, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
-      ctx.beginPath();
-      ctx.arc(hand.x, hand.y, 6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    function animate() {
-      requestAnimationFrame(animate);
-
-      // 半透明背景，制造拖尾
-      ctx.fillStyle = "rgba(2, 6, 23, 0.22)";
-      ctx.fillRect(0, 0, width, height);
-
-      drawHandPoint();
-
-      for (const p of particles) {
-        p.update();
-        p.draw();
-      }
-
-      drawConnections();
-    }
-
-    animate();
-
-    // MediaPipe Hands 设置
-    const hands = new Hands({
-      locateFile: file => {
-        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
-      }
-    });
-
-    hands.setOptions({
-      maxNumHands: 1,
-      modelComplexity: 1,
-      minDetectionConfidence: 0.7,
-      minTrackingConfidence: 0.7
-    });
-
-    hands.onResults(results => {
-      if (
-        results.multiHandLandmarks &&
-        results.multiHandLandmarks.length > 0
-      ) {
-        const landmarks = results.multiHandLandmarks[0];
-
-        // 使用手掌中心附近的关键点
-        // 0 是手腕，9 是中指根部，二者平均近似手掌中心
-        const wrist = landmarks[0];
-        const middleBase = landmarks[9];
-
-        const palmX = (wrist.x + middleBase.x) / 2;
-        const palmY = (wrist.y + middleBase.y) / 2;
-
-        hand.prevX = hand.x;
-        hand.prevY = hand.y;
-
-        // 注意：摄像头是镜像显示，所以这里 x 也镜像
-        hand.x = (1 - palmX) * width;
-        hand.y = palmY * height;
-
-        hand.vx = hand.x - hand.prevX;
-        hand.vy = hand.y - hand.prevY;
-
-        hand.active = true;
-        statusEl.textContent = "已识别到手势，挥动手试试。";
-      } else {
-        hand.active = false;
-        hand.vx = 0;
-        hand.vy = 0;
-        statusEl.textContent = "未识别到手，请把手放到摄像头前。";
-      }
-    });
-
-    const camera = new Camera(video, {
-      onFrame: async () => {
-        await hands.send({ image: video });
-      },
-      width: 640,
-      height: 480
-    });
-
-    camera.start()
-      .then(() => {
-        statusEl.textContent = "摄像头已启动，等待识别手势。";
-      })
-      .catch(err => {
-        console.error(err);
-        statusEl.textContent = "摄像头启动失败，请检查浏览器权限。";
-      });
-  </script>
-</body>
-</html>
-
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
