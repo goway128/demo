@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>手势控制粒子效果 Demo</title>
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      overflow: hidden;
+      background: radial-gradient(circle at center, #111827 0%, #020617 70%);
+      font-family: Arial, sans-serif;
+      color: white;
+    }
+
+    #canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+    }
+
+    #video {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      width: 220px;
+      height: 160px;
+      object-fit: cover;
+      transform: scaleX(-1);
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      opacity: 0.75;
+      z-index: 10;
+    }
+
+    .info {
+      position: fixed;
+      left: 24px;
+      top: 24px;
+      z-index: 20;
+      padding: 16px 20px;
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    .info h1 {
+      font-size: 20px;
+      margin-bottom: 8px;
+    }
+
+    .info p {
+      font-size: 14px;
+      color: #cbd5e1;
+    }
+
+    .status {
+      margin-top: 10px;
+      font-size: 13px;
+      color: #38bdf8;
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="canvas"></canvas>
+  <video id="video" autoplay playsinline muted></video>
+
+  <div class="info">
+    <h1>手势控制粒子 Demo</h1>
+    <p>挥动你的手，粒子会跟随手势流动。</p>
+    <div class="status" id="status">正在初始化摄像头...</div>
+  </div>
+
+  <!-- MediaPipe Hands -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const video = document.getElementById("video");
+    const statusEl = document.getElementById("status");
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+
+    canvas.width = width;
+    canvas.height = height;
+
+    window.addEventListener("resize", () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width;
+      canvas.height = height;
+      initParticles();
+    });
+
+    // 手的位置
+    const hand = {
+      x: width / 2,
+      y: height / 2,
+      prevX: width / 2,
+      prevY: height / 2,
+      vx: 0,
+      vy: 0,
+      active: false
+    };
+
+    // 粒子配置
+    const PARTICLE_COUNT = 1600;
+    const particles = [];
+
+    class Particle {
+      constructor() {
+        this.reset(true);
+      }
+
+      reset(randomPosition = false) {
+        if (randomPosition) {
+          this.x = Math.random() * width;
+          this.y = Math.random() * height;
+        } else {
+          this.x = width / 2;
+          this.y = height / 2;
+        }
+
+        this.baseX = this.x;
+        this.baseY = this.y;
+
+        this.vx = (Math.random() - 0.5) * 0.6;
+        this.vy = (Math.random() - 0.5) * 0.6;
+
+        this.size = Math.random() * 2 + 0.6;
+        this.colorHue = 190 + Math.random() * 80;
+        this.alpha = Math.random() * 0.7 + 0.3;
+      }
+
+      update() {
+        if (hand.active) {
+          const dx = hand.x - this.x;
+          const dy = hand.y - this.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+
+          const influenceRadius = 280;
+
+          if (dist < influenceRadius) {
+            const force = (1 - dist / influenceRadius);
+
+            // 被手掌吸引
+            this.vx += dx * 0.0009 * force;
+            this.vy += dy * 0.0009 * force;
+
+            // 手挥动时，给粒子额外方向速度
+            this.vx += hand.vx * 0.018 * force;
+            this.vy += hand.vy * 0.018 * force;
+          }
+        }
+
+        // 微弱回归到原位置，保持整体形态
+        const backX = this.baseX - this.x;
+        const backY = this.baseY - this.y;
+
+        this.vx += backX * 0.00008;
+        this.vy += backY * 0.00008;
+
+        // 阻尼
+        this.vx *= 0.965;
+        this.vy *= 0.965;
+
+        this.x += this.vx;
+        this.y += this.vy;
+
+        // 边界处理
+        if (this.x < 0 || this.x > width) this.vx *= -0.8;
+        if (this.y < 0 || this.y > height) this.vy *= -0.8;
+      }
+
+      draw() {
+        ctx.beginPath();
+
+        const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+        const glow = Math.min(speed * 8, 1);
+
+        ctx.fillStyle = `hsla(${this.colorHue}, 100%, ${60 + glow * 20}%, ${this.alpha})`;
+        ctx.arc(this.x, this.y, this.size + glow * 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function initParticles() {
+      particles.length = 0;
+
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        particles.push(new Particle());
+      }
+    }
+
+    initParticles();
+
+    function drawConnections() {
+      const maxDistance = 70;
+
+      for (let i = 0; i < particles.length; i += 4) {
+        for (let j = i + 1; j < particles.length; j += 20) {
+          const p1 = particles[i];
+          const p2 = particles[j];
+
+          const dx = p1.x - p2.x;
+          const dy = p1.y - p2.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+
+          if (dist < maxDistance) {
+            const alpha = 1 - dist / maxDistance;
+
+            ctx.strokeStyle = `rgba(56, 189, 248, ${alpha * 0.12})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.stroke();
+          }
+        }
+      }
+    }
+
+    function drawHandPoint() {
+      if (!hand.active) return;
+
+      const gradient = ctx.createRadialGradient(
+        hand.x,
+        hand.y,
+        0,
+        hand.x,
+        hand.y,
+        120
+      );
+
+      gradient.addColorStop(0, "rgba(56, 189, 248, 0.45)");
+      gradient.addColorStop(0.4, "rgba(168, 85, 247, 0.2)");
+      gradient.addColorStop(1, "rgba(56, 189, 248, 0)");
+
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(hand.x, hand.y, 120, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+      ctx.beginPath();
+      ctx.arc(hand.x, hand.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // 半透明背景，制造拖尾
+      ctx.fillStyle = "rgba(2, 6, 23, 0.22)";
+      ctx.fillRect(0, 0, width, height);
+
+      drawHandPoint();
+
+      for (const p of particles) {
+        p.update();
+        p.draw();
+      }
+
+      drawConnections();
+    }
+
+    animate();
+
+    // MediaPipe Hands 设置
+    const hands = new Hands({
+      locateFile: file => {
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+      }
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.7,
+      minTrackingConfidence: 0.7
+    });
+
+    hands.onResults(results => {
+      if (
+        results.multiHandLandmarks &&
+        results.multiHandLandmarks.length > 0
+      ) {
+        const landmarks = results.multiHandLandmarks[0];
+
+        // 使用手掌中心附近的关键点
+        // 0 是手腕，9 是中指根部，二者平均近似手掌中心
+        const wrist = landmarks[0];
+        const middleBase = landmarks[9];
+
+        const palmX = (wrist.x + middleBase.x) / 2;
+        const palmY = (wrist.y + middleBase.y) / 2;
+
+        hand.prevX = hand.x;
+        hand.prevY = hand.y;
+
+        // 注意：摄像头是镜像显示，所以这里 x 也镜像
+        hand.x = (1 - palmX) * width;
+        hand.y = palmY * height;
+
+        hand.vx = hand.x - hand.prevX;
+        hand.vy = hand.y - hand.prevY;
+
+        hand.active = true;
+        statusEl.textContent = "已识别到手势，挥动手试试。";
+      } else {
+        hand.active = false;
+        hand.vx = 0;
+        hand.vy = 0;
+        statusEl.textContent = "未识别到手，请把手放到摄像头前。";
+      }
+    });
+
+    const camera = new Camera(video, {
+      onFrame: async () => {
+        await hands.send({ image: video });
+      },
+      width: 640,
+      height: 480
+    });
+
+    camera.start()
+      .then(() => {
+        statusEl.textContent = "摄像头已启动，等待识别手势。";
+      })
+      .catch(err => {
+        console.error(err);
+        statusEl.textContent = "摄像头启动失败，请检查浏览器权限。";
+      });
+  </script>
+</body>
+</html>
+
